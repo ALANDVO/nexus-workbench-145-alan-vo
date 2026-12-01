@@ -72,3 +72,133 @@ async def test_sync_endpoint():
         assert "message" in data
         assert "total" in data
         assert data["total"] >= 1
+
+
+@pytest.mark.asyncio
+async def test__needs_sync_no_cache():
+    """Test _needs_sync returns True when cache doesn't exist."""
+    from app.services.issue_catalog import IssueCatalogService
+    from pathlib import Path
+    import tempfile
+    import shutil
+    
+    tmpdir = tempfile.mkdtemp()
+    try:
+        service = IssueCatalogService()
+        service.data_dir = Path(tmpdir)
+        service.cache_file = service.data_dir / "issues_cache.json"
+        service.sync_needed_file = service.data_dir / "sync_needed.flag"
+        
+        # Cache doesn't exist
+        assert service._needs_sync() == True, "Should need sync when cache doesn't exist"
+        
+        # Cleanup
+        shutil.rmtree(tmpdir)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test__needs_sync_with_flag_false():
+    """Test _needs_sync returns False when flag file contains 'false'."""
+    from app.services.issue_catalog import IssueCatalogService
+    from pathlib import Path
+    import tempfile
+    import shutil
+    
+    tmpdir = tempfile.mkdtemp()
+    try:
+        service = IssueCatalogService()
+        service.data_dir = Path(tmpdir)
+        service.cache_file = service.data_dir / "issues_cache.json"
+        service.sync_needed_file = service.data_dir / "sync_needed.flag"
+        
+        # Create empty cache file
+        service.cache_file.touch()
+        
+        # Flag file contains "false" - should not need sync
+        service.sync_needed_file.write_text("false")
+        assert service._needs_sync() == False, "Should not need sync when flag is false"
+        
+        # Cleanup
+        shutil.rmtree(tmpdir)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test__needs_sync_cache_fresh():
+    """Test _needs_sync returns False when cache is fresh."""
+    from app.services.issue_catalog import IssueCatalogService
+    from pathlib import Path
+    import tempfile
+    import shutil
+    import time
+    
+    tmpdir = tempfile.mkdtemp()
+    try:
+        service = IssueCatalogService()
+        service.data_dir = Path(tmpdir)
+        service.cache_file = service.data_dir / "issues_cache.json"
+        service.sync_needed_file = service.data_dir / "sync_needed.flag"
+        
+        # Create cache file
+        service.cache_file.touch()
+        
+        # Flag is "false"
+        service.sync_needed_file.write_text("false")
+        
+        # Cache should be considered fresh (default max 24 hours)
+        assert service._needs_sync() == False, "Should not need sync when cache is fresh"
+        
+        # Cleanup
+        shutil.rmtree(tmpdir)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test__needs_sync_cache_stale():
+    """Test _needs_sync returns True when cache is stale."""
+    from app.services.issue_catalog import IssueCatalogService
+    from pathlib import Path
+    import tempfile
+    import shutil
+    import time
+    import os
+    
+    tmpdir = tempfile.mkdtemp()
+    try:
+        service = IssueCatalogService()
+        service.data_dir = Path(tmpdir)
+        service.cache_file = service.data_dir / "issues_cache.json"
+        service.sync_needed_file = service.data_dir / "sync_needed.flag"
+        
+        # Create cache file with old mtime
+        service.cache_file.touch()
+        # Set mtime to 48 hours ago
+        old_time = time.time() - (48 * 3600)
+        os.utime(service.cache_file, (old_time, old_time))
+        
+        # Flag is "false"
+        service.sync_needed_file.write_text("false")
+        
+        # Should need sync because cache is stale (48 hours > 24 hours default)
+        assert service._needs_sync() == True, "Should need sync when cache is stale"
+        
+        # Cleanup
+        shutil.rmtree(tmpdir)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_list_issues_filter_by_status_open():
+    """Verify all returned issues have status=open."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/api/v1/issues?status=open")
+        assert response.status_code == 200
+        data = response.json()
+        for issue in data["issues"]:
+            assert issue["status"] == "open"

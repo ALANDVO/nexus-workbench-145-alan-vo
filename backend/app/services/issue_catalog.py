@@ -126,18 +126,39 @@ class IssueCatalogService:
         except Exception as e:
             print(f"Error saving to cache: {e}")
     
-    def _needs_sync(self) -> bool:
-        """Check if a sync is needed."""
+    def _needs_sync(self, max_cache_age_hours: int = 24) -> bool:
+        """Check if a sync is needed.
+        
+        A sync is needed if:
+        - The cache file doesn't exist, OR
+        - The cache file is older than max_cache_hours hours, OR
+        - The sync_needed.flag file exists and contains "true"
+        """
+        import os
+        import time
+        
+        # If cache doesn't exist, sync is needed
         if not self.cache_file.exists():
             return True
         
+        # Check cache age
         try:
-            import os
             cache_mtime = self.cache_file.stat().st_mtime
-            flag_content = self.sync_needed_file.read_text().strip() if self.sync_needed_file.exists() else "true"
-            return flag_content == "true"
+            cache_age_hours = (time.time() - cache_mtime) / 3600
+            if cache_age_hours > max_cache_age_hours:
+                return True
         except Exception:
-            return True
+            pass
+        
+        # Check flag file
+        try:
+            flag_content = self.sync_needed_file.read_text().strip() if self.sync_needed_file.exists() else "true"
+            if flag_content == "true":
+                return True
+        except Exception:
+            pass
+        
+        return False
     
     def mark_sync_completed(self):
         """Mark that sync has been completed."""
