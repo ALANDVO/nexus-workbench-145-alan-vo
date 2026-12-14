@@ -111,15 +111,22 @@ class IssueCatalogService:
             return []
     
     def _save_to_cache(self, issues: List[GitHubIssue]):
-        """Save issues to cache file."""
+        """Save issues to cache file.
+        
+        Always includes plugin_id and domain fields, even when None,
+        to ensure consistent cache structure and enable filtering.
+        """
         try:
             self.data_dir.mkdir(parents=True, exist_ok=True)
             serializable = []
             for issue in issues:
-                d = {}
-                for field, value in issue.model_dump().items():
-                    if value is not None:
-                        d[field] = value
+                d = issue.model_dump()
+                # Ensure plugin_id and domain are always present
+                # (may be None for GitHub-sourced issues)
+                if "plugin_id" not in d:
+                    d["plugin_id"] = None
+                if "domain" not in d:
+                    d["domain"] = None
                 serializable.append(d)
             with open(self.cache_file, "w") as f:
                 json.dump(serializable, f, indent=2)
