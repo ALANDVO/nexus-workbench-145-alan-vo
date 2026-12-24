@@ -34,6 +34,7 @@ class IssueCatalogService:
         github_issues = self._fetch_from_github_api(repository)
         if github_issues:
             self._save_to_cache(github_issues)
+            self.mark_sync_completed()
             return github_issues
         
         # Fall back to cache if API fails
