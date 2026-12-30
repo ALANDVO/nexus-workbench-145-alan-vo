@@ -50,7 +50,7 @@ Tests: `backend/tests/test_skills.py`, `frontend/src/App.test.tsx`
 
 ### issue-tracker — GitHub issue sync and display
 
-Status: in_progress
+Status: done
 
 Acceptance:
 - Background sync fetches issues from upstream repo
